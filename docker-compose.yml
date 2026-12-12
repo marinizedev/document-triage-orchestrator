@@ -1,0 +1,46 @@
+services:
+  triage-api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: triage-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./api/app:/app/app                        
+      - ./samples:/app/samples:ro
+      - ./api/tests:/app/tests
+    networks:
+      - triage-net
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n-orchestrator
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=America/Sao_Paulo
+      - TZ=America/Sao_Paulo
+      - N8N_SECURE_COOKIE=false
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_RUNNERS_ENABLED=true
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./samples:/files:ro
+    depends_on:
+      - triage-api
+    networks:
+      - triage-net
+
+volumes:
+  n8n_data:
+
+networks:
+  triage-net:
+    driver: bridge
+                                                                                                                                                                              

@@ -1,0 +1,21 @@
+# Variaveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Ambientes virtuais e cache Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDEs e Sistema Operacional (Windows / macOS)
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
