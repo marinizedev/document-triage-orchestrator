@@ -1,11 +1,10 @@
 from datetime import date
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from app.main import app
 from app.schemas import ExtractedDocumentData, ExtractionMethod, TriageStatus
 from app.services.validator import is_valid_cnpj, validate_document
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -44,7 +43,8 @@ def test_validate_document_manual_review():
 
     assert status == TriageStatus.MANUAL_REVIEW
     assert len(issues) == 1
-    assert "2026-11" in issues[0]
+    assert issues[0].code == "COMPETENCIA_DIVERGENTE"
+    assert "2026-11" in issues[0].message
 
 
 def test_validate_document_rejected():
@@ -74,7 +74,7 @@ def test_triage_endpoint_xml():
         files={"file": ("nota.xml", xml, "application/xml")},
         data={"expected_competence": "2026-12"},
     )
-    
+
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "APROVADO"
@@ -105,10 +105,10 @@ def test_triage_endpoint_rejects_unsupported_and_empty():
         "/triage/document",
         files={"file": ("foto.png", b"123", "image/png")},
     )
-    assert unsupported.status_code == 400
-
+    assert unsupported.status_code == 415
     empty = client.post(
         "/triage/document",
         files={"file": ("vazia.xml", b"", "application/xml")},
     )
-    assert empty.status_code == 400
+    assert empty.status_code == 422
+    assert empty.json()["code"] == "ARQUIVO_VAZIO"

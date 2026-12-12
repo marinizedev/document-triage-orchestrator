@@ -4,5 +4,5 @@ pydantic==2.10.4
 python-multipart==0.0.20
 pdfplumber==0.11.4
 xmltodict==0.14.2
+defusedxml==0.7.1
 httpx==0.28.1
-pytest==8.3.4

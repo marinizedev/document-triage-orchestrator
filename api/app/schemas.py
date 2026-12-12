@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 from datetime import date
+from decimal import Decimal
 from enum import Enum
-from typing import Optional
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, field_serializer
 
 
 class TriageStatus(str, Enum):
@@ -10,19 +13,43 @@ class TriageStatus(str, Enum):
     REJECTED = "REJEITADO"
 
 
+class Severity(str, Enum):
+    CRITICAL = "CRITICO"
+    WARNING = "ALERTA"
+    INFO = "INFO"
+
+
 class ExtractionMethod(str, Enum):
     XML_DETERMINISTIC = "xml_deterministico"
     PDF_GEMINI_AI = "pdf_gemini_ia"
     PDF_REGEX_FALLBACK = "pdf_regex_fallback"
+    PDF_NO_TEXT = "pdf_sem_texto"
 
 
 class ExtractedDocumentData(BaseModel):
     document_type: str = Field(default="Desconhecido", description="Tipo do documento (NF-e, Recibo, etc.)")
-    issuer_cnpj: Optional[str] = Field(default=None, description="CNPJ do emissor")
-    issuer_name: Optional[str] = Field(default=None, description="Razão social ou nome do emissor")
-    issue_date: Optional[date] = Field(default=None, description="Data de emissão")
-    total_amount: Optional[float] = Field(default=None, description="Valor total do documento")
+    issuer_cnpj: str | None = Field(default=None, description="CNPJ do emissor")
+    issuer_name: str | None = Field(default=None, description="Razão social ou nome do emissor")
+    document_key: str | None = Field(
+        default=None,
+        description="Chave de acesso da NF-e (44 dígitos), quando presente no documento",
+    )
+    issue_date: date | None = Field(default=None, description="Data de emissão")
+    total_amount: Decimal | None = Field(default=None, description="Valor total do documento")
     expense_category: str = Field(default="Outros", description="Categoria sugerida para lançamento")
+
+    @field_serializer("total_amount")
+    def _serialize_amount(self, value: Decimal | None) -> float | None:
+        """Mantém o valor como número no JSON, sem arredondamento binário interno."""
+        return None if value is None else float(value)
+
+
+class Finding(BaseModel):
+    """Achado de validação: código estável + severidade + mensagem legível."""
+
+    code: str
+    severity: Severity
+    message: str
 
 
 class TriageResponse(BaseModel):
@@ -30,6 +57,9 @@ class TriageResponse(BaseModel):
     status: TriageStatus
     extraction_method: ExtractionMethod
     extracted_data: ExtractedDocumentData
-    validation_issues: list[str] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    validation_issues: list[str] = Field(
+        default_factory=list,
+        description="Mensagens legíveis dos achados (mantido para compatibilidade com o n8n)",
+    )
     recommended_action: str
-                                                    
