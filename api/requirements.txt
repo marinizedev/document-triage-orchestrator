@@ -8,3 +8,4 @@ defusedxml==0.7.1
 httpx==0.28.1
 SQLAlchemy==2.0.36
 asyncpg==0.30.0
+aiosqlite==0.20.0
