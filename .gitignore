@@ -19,3 +19,7 @@ htmlcov/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Banco SQLite temporário dos testes
+api/triage_test.db
+api/*.db
