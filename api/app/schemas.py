@@ -83,6 +83,11 @@ class TriageHistoryResponse(BaseModel):
     recommended_action: str
     created_at: datetime
 
+    @field_serializer("total_amount")
+    def _serialize_amount(self, value: Decimal | None) -> float | None:
+        """Mantém o valor monetário como número na resposta JSON."""
+        return None if value is None else float(value)
+
 
 class TriageListResponse(BaseModel):
     """Resposta paginada do histórico de triagens."""
