@@ -270,6 +270,7 @@ async def triage_document(
                 "finding_codes": [f.code for f in findings],
                 "document_id": str(persisted_document.id),
                 "was_reused": was_reused,
+                "event_type": "TRIAGEM_REUTILIZADA" if was_reused else "TRIAGEM_CONCLUIDA",
             }
         },
     )

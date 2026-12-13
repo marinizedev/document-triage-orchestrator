@@ -46,7 +46,7 @@ async def create_tables() -> None:
 
         # Import local para evitar import circular:
         # models.py importa Base deste módulo.
-        from app.models import TriageDocument  # noqa: F401
+        from app.models import AuditEvent, TriageDocument  # noqa: F401
 
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)

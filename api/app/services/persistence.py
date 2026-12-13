@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from app.models import TriageDocument
 from app.schemas import ExtractedDocumentData, Finding
+from app.services.audit import record_audit_event
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,19 @@ async def save_triage(
     existing = existing_result.scalar_one_or_none()
 
     if existing is not None:
+        await record_audit_event(
+            session,
+            event_type="TRIAGEM_REUTILIZADA",
+            document_id=existing.id,
+            event_data={
+                "filename": filename,
+                "idempotency_key": idempotency_key,
+                "status": existing.status,
+                "reason": "documento_ja_processado",
+            },
+        )
+        await session.commit()
+
         return existing, True
 
     issue_datetime = None
@@ -65,6 +79,21 @@ async def save_triage(
 
     session.add(document)
 
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        event_type="TRIAGEM_CONCLUIDA",
+        document_id=document.id,
+        event_data={
+            "filename": filename,
+            "idempotency_key": idempotency_key,
+            "status": status,
+            "extraction_method": extraction_method,
+            "finding_codes": [finding.code for finding in findings],
+        },
+    )
+
     try:
         await session.commit()
     except IntegrityError:
@@ -78,6 +107,19 @@ async def save_triage(
             )
         )
         existing = existing_result.scalar_one()
+
+        await record_audit_event(
+            session,
+            event_type="TRIAGEM_REUTILIZADA",
+            document_id=existing.id,
+            event_data={
+                "filename": filename,
+                "idempotency_key": idempotency_key,
+                "status": existing.status,
+                "reason": "concorrencia_idempotente",
+            },
+        )
+        await session.commit()
 
         return existing, True
 
