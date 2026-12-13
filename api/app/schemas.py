@@ -91,3 +91,37 @@ class TriageListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class StatusSummaryResponse(BaseModel):
+    """Resumo das triagens agrupadas por status."""
+
+    status: TriageStatus
+    document_count: int
+    total_amount: float
+    average_amount: float
+    last_processed_at: datetime | None = None
+
+
+class MonthlyVolumeResponse(BaseModel):
+    """Volume mensal de documentos processados."""
+
+    competence_month: date
+    total_documents: int
+    approved_documents: int
+    manual_review_documents: int
+    rejected_documents: int
+    total_amount: float
+
+
+class IssuerQualityResponse(BaseModel):
+    """Indicadores de qualidade por emissor."""
+
+    issuer_cnpj: str
+    issuer_name: str
+    total_documents: int
+    approved_documents: int
+    manual_review_documents: int
+    rejected_documents: int
+    rejection_rate_percent: float
+    total_amount: float

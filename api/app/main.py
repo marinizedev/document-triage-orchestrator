@@ -19,6 +19,9 @@ from app.errors import (
 from app.logging_config import configure_logging, get_logger, request_id_ctx
 from app.schemas import (
     Finding,
+    IssuerQualityResponse,
+    MonthlyVolumeResponse,
+    StatusSummaryResponse,
     TriageHistoryResponse,
     TriageListResponse,
     TriageResponse,
@@ -30,7 +33,7 @@ from app.services.validator import validate_document
 from fastapi import Depends, FastAPI, File, Form, Header, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
@@ -285,6 +288,91 @@ async def triage_document(
         validation_issues=[f.message for f in findings],
         recommended_action=action,
     )
+
+
+@app.get(
+    "/analytics/summary",
+    response_model=list[StatusSummaryResponse],
+    summary="Consulta o resumo analítico por status",
+)
+async def analytics_summary(
+    session: AsyncSession = Depends(get_session),
+) -> list[StatusSummaryResponse]:
+    """Retorna quantidade e valores agrupados por status."""
+    result = await session.execute(
+        text(
+            """
+            SELECT
+                status,
+                document_count,
+                total_amount,
+                average_amount,
+                last_processed_at
+            FROM vw_triage_summary_by_status
+            ORDER BY status
+            """
+        )
+    )
+
+    return [StatusSummaryResponse.model_validate(dict(row)) for row in result.mappings().all()]
+
+
+@app.get(
+    "/analytics/monthly-volume",
+    response_model=list[MonthlyVolumeResponse],
+    summary="Consulta o volume mensal de triagens",
+)
+async def analytics_monthly_volume(
+    session: AsyncSession = Depends(get_session),
+) -> list[MonthlyVolumeResponse]:
+    """Retorna o volume processado agrupado por mês."""
+    result = await session.execute(
+        text(
+            """
+            SELECT
+                competence_month,
+                total_documents,
+                approved_documents,
+                manual_review_documents,
+                rejected_documents,
+                total_amount
+            FROM vw_triage_monthly_volume
+            ORDER BY competence_month
+            """
+        )
+    )
+
+    return [MonthlyVolumeResponse.model_validate(dict(row)) for row in result.mappings().all()]
+
+
+@app.get(
+    "/analytics/issuer-quality",
+    response_model=list[IssuerQualityResponse],
+    summary="Consulta indicadores de qualidade por emissor",
+)
+async def analytics_issuer_quality(
+    session: AsyncSession = Depends(get_session),
+) -> list[IssuerQualityResponse]:
+    """Retorna rejeições e volume agrupados por emissor."""
+    result = await session.execute(
+        text(
+            """
+            SELECT
+                issuer_cnpj,
+                issuer_name,
+                total_documents,
+                approved_documents,
+                manual_review_documents,
+                rejected_documents,
+                rejection_rate_percent,
+                total_amount
+            FROM vw_triage_issuer_quality
+            ORDER BY rejected_documents DESC, total_documents DESC
+            """
+        )
+    )
+
+    return [IssuerQualityResponse.model_validate(dict(row)) for row in result.mappings().all()]
 
 
 @app.get(
