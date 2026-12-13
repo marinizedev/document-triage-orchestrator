@@ -46,7 +46,13 @@ jobs:
 
       - name: Smoke test do container
         run: |
-          docker run -d --name triage-api -p 8000:8000 triage-api:ci
+          docker run -d \
+            --name triage-api \
+            -p 8000:8000 \
+            -e DATABASE_URL=sqlite+aiosqlite:////tmp/triage_ci.db \
+            triage-api:ci \
+            uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8000/health; then
               echo "API respondeu /health"
@@ -54,6 +60,7 @@ jobs:
             fi
             sleep 2
           done
+
           echo "API não respondeu em 60s"
           docker logs triage-api
           exit 1
