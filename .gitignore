@@ -23,3 +23,6 @@ desktop.ini
 # Banco SQLite temporário dos testes
 api/triage_test.db
 api/*.db
+
+# Ruff
+.ruff_cache/
