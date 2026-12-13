@@ -4,6 +4,8 @@ import time
 import uuid
 
 from app.config import max_upload_bytes, service_api_key
+from app.database_init import create_tables
+from app.db import check_database, close_database
 from app.errors import (
     DocumentTriageError,
     EmptyFile,
@@ -34,6 +36,20 @@ app = FastAPI(
     ),
     version=APP_VERSION,
 )
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """Inicializa a estrutura mínima do banco ao subir a API."""
+    await create_tables()
+    log.info("database_initialized")
+
+
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    """Libera as conexões do banco ao desligar a API."""
+    await close_database()
+    log.info("database_closed")
 
 
 # --------------------------------------------------------------------------- #
@@ -135,9 +151,24 @@ def health_check() -> dict:
 
 
 @app.get("/ready", summary="Readiness probe")
-def readiness_check() -> dict:
-    """Checa dependências externas. Hoje não há nenhuma; Postgres entra aqui."""
-    return {"status": "ready", "dependencies": {}}
+async def readiness_check() -> dict:
+    """Verifica se a API e o PostgreSQL estão prontos."""
+    database_ready = await check_database()
+
+    if not database_ready:
+        return {
+            "status": "not_ready",
+            "dependencies": {
+                "postgres": "unavailable",
+            },
+        }
+
+    return {
+        "status": "ready",
+        "dependencies": {
+            "postgres": "available",
+        },
+    }
 
 
 @app.post(

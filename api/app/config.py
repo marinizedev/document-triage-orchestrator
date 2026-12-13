@@ -38,3 +38,20 @@ def gemini_model() -> str:
 def service_api_key() -> str:
     """Chave que o n8n deve enviar em `X-API-Key`. Vazia = autenticação desligada."""
     return os.getenv("API_KEY", "").strip()
+
+
+def database_url() -> str:
+    """Retorna a URL assíncrona do PostgreSQL.
+
+    Em desenvolvimento local, o SQLite pode ser usado nos testes quando
+    DATABASE_URL não estiver configurada.
+    """
+    return os.getenv(
+        "DATABASE_URL",
+        "sqlite+aiosqlite:///./triage_test.db",
+    )
+
+
+def database_echo() -> bool:
+    """Ativa o log SQL quando DATABASE_ECHO=true."""
+    return os.getenv("DATABASE_ECHO", "false").lower() == "true"
