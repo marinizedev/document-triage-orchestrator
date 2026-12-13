@@ -1,5 +1,6 @@
 from datetime import date
 from unittest.mock import patch
+from uuid import UUID
 
 from app.main import app
 from app.schemas import ExtractedDocumentData, ExtractionMethod, TriageStatus
@@ -112,3 +113,63 @@ def test_triage_endpoint_rejects_unsupported_and_empty():
     )
     assert empty.status_code == 422
     assert empty.json()["code"] == "ARQUIVO_VAZIO"
+
+
+def test_list_triage_documents_returns_paginated_response():
+    response = client.get("/triage/documents")
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert set(body) == {"items", "total", "limit", "offset"}
+    assert isinstance(body["items"], list)
+    assert isinstance(body["total"], int)
+    assert body["limit"] == 20
+    assert body["offset"] == 0
+
+
+def test_list_triage_documents_filters_by_status():
+    response = client.get("/triage/documents?status=APROVADO")
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["total"] >= 0
+    assert isinstance(body["items"], list)
+
+    for item in body["items"]:
+        assert item["status"] == "APROVADO"
+
+
+def test_list_triage_documents_supports_pagination():
+    response = client.get("/triage/documents?limit=1&offset=0")
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["limit"] == 1
+    assert body["offset"] == 0
+    assert len(body["items"]) <= 1
+
+
+def test_list_triage_documents_rejects_limit_above_maximum():
+    response = client.get("/triage/documents?limit=101")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDACAO_FALHOU"
+
+
+def test_get_triage_document_returns_404_for_unknown_id():
+    document_id = UUID("00000000-0000-0000-0000-000000000000")
+
+    response = client.get(f"/triage/documents/{document_id}")
+
+    assert response.status_code == 404
+
+    body = response.json()
+
+    assert body["code"] == "DOCUMENTO_NAO_ENCONTRADO"
+    assert body["status"] == 404
