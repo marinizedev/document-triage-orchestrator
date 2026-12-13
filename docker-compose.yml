@@ -1,20 +1,57 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: triage-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: triage
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: triage
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triage -d triage"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - triage-net
+
   triage-api:
     build:
       context: ./api
       dockerfile: Dockerfile
+      target: dev # troque para "runtime" em produção
     container_name: triage-api
     restart: unless-stopped
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - DATABASE_URL=postgresql+asyncpg://triage:triage@postgres:5432/triage
+      - DATABASE_ECHO=${DATABASE_ECHO:-false}
     volumes:
-      - ./api/app:/app/app                        
+      - ./api/app:/app/app
       - ./samples:/app/samples:ro
       - ./api/tests:/app/tests
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - triage-net
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   n8n:
     image: n8nio/n8n:latest
@@ -33,14 +70,21 @@ services:
       - n8n_data:/home/node/.n8n
       - ./samples:/files:ro
     depends_on:
-      - triage-api
+      triage-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - triage-net
 
 volumes:
   n8n_data:
+  postgres_data:
 
 networks:
   triage-net:
     driver: bridge
-                                                                                                                                                                              

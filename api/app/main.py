@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import time
 import uuid
+from uuid import UUID
 
 from app.config import max_upload_bytes, service_api_key
 from app.database_init import create_tables
-from app.db import check_database, close_database
+from app.db import check_database, close_database, get_session
 from app.errors import (
+    DocumentNotFound,
     DocumentTriageError,
     EmptyFile,
     FileTooLarge,
@@ -15,12 +17,21 @@ from app.errors import (
     UnsupportedFileType,
 )
 from app.logging_config import configure_logging, get_logger, request_id_ctx
-from app.schemas import TriageResponse
+from app.schemas import (
+    Finding,
+    TriageHistoryResponse,
+    TriageListResponse,
+    TriageResponse,
+    TriageStatus,
+)
 from app.services.extractor import detect_kind, extract_from_pdf, extract_from_xml
+from app.services.persistence import save_triage
 from app.services.validator import validate_document
-from fastapi import Depends, FastAPI, File, Form, Header, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
 APP_VERSION = "1.1.0"
@@ -142,6 +153,24 @@ async def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
         raise Unauthorized("Informe a chave de serviço no cabeçalho X-API-Key.")
 
 
+def document_to_history_response(document) -> TriageHistoryResponse:
+    """Converte o modelo SQLAlchemy em resposta pública da API."""
+    return TriageHistoryResponse(
+        document_id=document.id,
+        filename=document.filename,
+        document_type=document.document_type,
+        status=document.status,
+        extraction_method=document.extraction_method,
+        issuer_cnpj=document.issuer_cnpj,
+        issuer_name=document.issuer_name,
+        issue_date=document.issue_date.date() if document.issue_date is not None else None,
+        total_amount=document.total_amount,
+        findings=[Finding.model_validate(item) for item in document.findings],
+        recommended_action=document.recommended_action,
+        created_at=document.created_at,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Endpoints
 # --------------------------------------------------------------------------- #
@@ -190,6 +219,7 @@ async def triage_document(
         pattern=COMPETENCE_PATTERN,
     ),
     _: None = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
 ) -> TriageResponse:
     filename = file.filename or "documento_sem_nome"
     limit = max_upload_bytes()
@@ -218,6 +248,17 @@ async def triage_document(
 
     status, findings, action = validate_document(data, expected_competence, readable)
 
+    persisted_document, was_reused = await save_triage(
+        session,
+        content=content,
+        filename=filename,
+        status=status.value,
+        extraction_method=method.value,
+        data=data,
+        findings=findings,
+        recommended_action=action,
+    )
+
     log.info(
         "triage_completed",
         extra={
@@ -227,11 +268,14 @@ async def triage_document(
                 "status": status.value,
                 "extraction_method": method.value,
                 "finding_codes": [f.code for f in findings],
+                "document_id": str(persisted_document.id),
+                "was_reused": was_reused,
             }
         },
     )
 
     return TriageResponse(
+        document_id=persisted_document.id,
         filename=filename,
         status=status,
         extraction_method=method,
@@ -240,3 +284,91 @@ async def triage_document(
         validation_issues=[f.message for f in findings],
         recommended_action=action,
     )
+
+
+@app.get(
+    "/triage/documents",
+    response_model=TriageListResponse,
+    summary="Lista o histórico de triagens",
+)
+async def list_triage_documents(
+    status: TriageStatus | None = Query(
+        default=None,
+        description="Filtra pelo status da triagem.",
+    ),
+    issuer_cnpj: str | None = Query(
+        default=None,
+        min_length=14,
+        max_length=14,
+        description="Filtra pelo CNPJ do emissor, apenas números.",
+    ),
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=100,
+        description="Quantidade máxima de registros retornados.",
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0,
+        description="Quantidade de registros ignorados.",
+    ),
+    session: AsyncSession = Depends(get_session),
+) -> TriageListResponse:
+    """Lista triagens com filtros e paginação."""
+    from app.models import TriageDocument
+
+    filters = []
+
+    if status is not None:
+        filters.append(TriageDocument.status == status.value)
+
+    if issuer_cnpj is not None:
+        filters.append(TriageDocument.issuer_cnpj == issuer_cnpj)
+
+    total_query = select(func.count()).select_from(TriageDocument)
+
+    if filters:
+        total_query = total_query.where(*filters)
+
+    total_result = await session.execute(total_query)
+    total = total_result.scalar_one()
+
+    documents_query = (
+        select(TriageDocument).where(*filters).order_by(TriageDocument.created_at.desc()).offset(offset).limit(limit)
+    )
+
+    documents_result = await session.execute(documents_query)
+    documents = documents_result.scalars().all()
+
+    return TriageListResponse(
+        items=[document_to_history_response(document) for document in documents],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.get(
+    "/triage/documents/{document_id}",
+    response_model=TriageHistoryResponse,
+    summary="Consulta uma triagem persistida",
+)
+async def get_triage_document(
+    document_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> TriageHistoryResponse:
+    """Recupera uma triagem salva no PostgreSQL pelo seu identificador."""
+    from app.models import TriageDocument
+
+    result = await session.execute(
+        select(TriageDocument).where(
+            TriageDocument.id == document_id,
+        )
+    )
+    document = result.scalar_one_or_none()
+
+    if document is None:
+        raise DocumentNotFound(f"Nenhum documento foi encontrado para o ID {document_id}.")
+
+    return document_to_history_response(document)

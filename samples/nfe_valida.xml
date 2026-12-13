@@ -1,1 +1,1 @@
-<nfeProc><NFe><infNFe><ide><dhEmi>2026-12-05T10:00:00-03:00</dhEmi></ide><emit><CNPJ>11222333000181</CNPJ><xNome>Papelaria Exemplo LTDA</xNome></emit><total><ICMSTot><vNF>249.90</vNF></ICMSTot></total></infNFe></NFe></nfeProc>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe35261211222333000181550010000000011000000018"><ide><dhEmi>2026-12-05T10:00:00-03:00</dhEmi></ide><emit><CNPJ>11222333000181</CNPJ><xNome>Papelaria Exemplo LTDA</xNome></emit><total><ICMSTot><vNF>249.90</vNF></ICMSTot></total></infNFe></NFe></nfeProc>

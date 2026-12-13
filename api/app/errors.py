@@ -62,3 +62,9 @@ class Unauthorized(DocumentTriageError):
     code = "NAO_AUTORIZADO"
     http_status = 401
     title = "Credencial ausente ou inválida"
+
+
+class DocumentNotFound(DocumentTriageError):
+    code = "DOCUMENTO_NAO_ENCONTRADO"
+    http_status = 404
+    title = "Documento não encontrado"

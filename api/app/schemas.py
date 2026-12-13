@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -53,6 +54,7 @@ class Finding(BaseModel):
 
 
 class TriageResponse(BaseModel):
+    document_id: UUID | None = None
     filename: str
     status: TriageStatus
     extraction_method: ExtractionMethod
@@ -63,3 +65,29 @@ class TriageResponse(BaseModel):
         description="Mensagens legíveis dos achados (mantido para compatibilidade com o n8n)",
     )
     recommended_action: str
+
+
+class TriageHistoryResponse(BaseModel):
+    """Representação de uma triagem recuperada do PostgreSQL."""
+
+    document_id: UUID
+    filename: str
+    document_type: str
+    status: TriageStatus
+    extraction_method: ExtractionMethod
+    issuer_cnpj: str | None = None
+    issuer_name: str | None = None
+    issue_date: date | None = None
+    total_amount: Decimal | None = None
+    findings: list[Finding] = Field(default_factory=list)
+    recommended_action: str
+    created_at: datetime
+
+
+class TriageListResponse(BaseModel):
+    """Resposta paginada do histórico de triagens."""
+
+    items: list[TriageHistoryResponse] = Field(default_factory=list)
+    total: int
+    limit: int
+    offset: int
